@@ -1,0 +1,226 @@
+name: Crear APK
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Escribir la app
+        run: |
+          mkdir -p app/src/main/java/com/midpi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.midpi'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.midpi'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          dependencies {
+              implementation 'dev.rikka.shizuku:api:13.1.5'
+              implementation 'dev.rikka.shizuku:provider:13.1.5'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+            <application android:label="Blixx-DPI"
+                android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="density|fontScale|screenSize|smallestScreenSize|screenLayout|orientation">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <provider android:name="rikka.shizuku.ShizukuProvider"
+                  android:authorities="${applicationId}.shizuku"
+                  android:enabled="true" android:exported="true" android:multiprocess="false"
+                  android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/midpi/MainActivity.java <<'EOF'
+          package com.midpi;
+
+          import android.app.Activity;
+          import android.content.pm.PackageManager;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.os.CountDownTimer;
+          import android.text.InputType;
+          import android.view.View;
+          import android.widget.*;
+          import java.io.*;
+          import java.lang.reflect.Method;
+          import java.util.regex.*;
+          import rikka.shizuku.Shizuku;
+
+          public class MainActivity extends Activity {
+              static final String FLAG = "/data/local/tmp/midpi_ok";
+              TextView info;
+              EditText input;
+              Button keep, apply, reset;
+              CountDownTimer timer;
+              int physical = 0, current = 0;
+              boolean override = false;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(40, 80, 40, 40);
+                  keep = button(box, "", v -> confirm());
+                  keep.setVisibility(View.GONE);
+                  info = new TextView(this);
+                  info.setTextSize(20);
+                  info.setTextColor(Color.parseColor("#00E5A0"));
+                  box.addView(info);
+                  input = new EditText(this);
+                  input.setHint("Nuevos DPI");
+                  input.setInputType(InputType.TYPE_CLASS_NUMBER);
+                  box.addView(input);
+                  apply = button(box, "Aplicar", v -> change());
+                  reset = button(box, "Restaurar originales", v -> {
+                      if (ready()) { run("wm density reset"); refresh(); }
+                  });
+                  button(box, "Dar permiso / actualizar", v -> { if (ready()) refresh(); });
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setBackgroundColor(Color.parseColor("#101418"));
+                  scroll.addView(box);
+                  setContentView(scroll);
+                  info.setText("Abre Shizuku y pulsa \"Dar permiso\"");
+              }
+
+              Button button(LinearLayout box, String text, View.OnClickListener l) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setOnClickListener(l);
+                  box.addView(b);
+                  return b;
+              }
+
+              boolean ready() {
+                  if (!Shizuku.pingBinder()) {
+                      info.setText("Shizuku no está activo. Ábrelo e inícialo.");
+                      return false;
+                  }
+                  if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                      Shizuku.requestPermission(1);
+                      info.setText("Acepta el permiso y pulsa otra vez.");
+                      return false;
+                  }
+                  return true;
+              }
+
+              String run(String cmd) {
+                  try {
+                      Method m = Shizuku.class.getDeclaredMethod("newProcess",
+                              String[].class, String[].class, String.class);
+                      m.setAccessible(true);
+                      Process p = (Process) m.invoke(null,
+                              new String[]{"sh", "-c", cmd}, null, null);
+                      BufferedReader r = new BufferedReader(
+                              new InputStreamReader(p.getInputStream()));
+                      StringBuilder out = new StringBuilder();
+                      String line;
+                      while ((line = r.readLine()) != null) out.append(line).append('\n');
+                      p.waitFor();
+                      return out.toString();
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Error: " + e, Toast.LENGTH_LONG).show();
+                      return "";
+                  }
+              }
+
+              void refresh() {
+                  String out = run("wm density");
+                  Matcher p = Pattern.compile("Physical density: (\\d+)").matcher(out);
+                  Matcher o = Pattern.compile("Override density: (\\d+)").matcher(out);
+                  if (!p.find()) { info.setText("No pude leer los DPI"); return; }
+                  physical = Integer.parseInt(p.group(1));
+                  override = o.find();
+                  current = override ? Integer.parseInt(o.group(1)) : physical;
+                  info.setText("DPI actuales: " + current + "\nOriginales: " + physical);
+              }
+
+              void change() {
+                  if (!ready()) return;
+                  refresh();
+                  if (physical == 0) return;
+                  int min = physical * 7 / 10, max = physical * 14 / 10, dpi;
+                  try { dpi = Integer.parseInt(input.getText().toString()); }
+                  catch (NumberFormatException e) { dpi = 0; }
+                  if (dpi < min || dpi > max) {
+                      Toast.makeText(this, "Elige entre " + min + " y " + max,
+                              Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  String back = override ? "wm density " + current : "wm density reset";
+                  // La vuelta atrás corre aparte, por si la app se cierra
+                  run("rm -f " + FLAG + "; (sleep 15; [ -e " + FLAG + " ] || " + back
+                          + ") >/dev/null 2>&1 &");
+                  run("wm density " + dpi);
+                  apply.setEnabled(false);
+                  reset.setEnabled(false);
+                  keep.setVisibility(View.VISIBLE);
+                  timer = new CountDownTimer(14000, 1000) {
+                      public void onTick(long ms) {
+                          keep.setText("CONSERVAR (" + ms / 1000 + ")");
+                      }
+                      public void onFinish() {
+                          keep.setVisibility(View.GONE);
+                          keep.postDelayed(() -> {
+                              apply.setEnabled(true);
+                              reset.setEnabled(true);
+                              refresh();
+                          }, 3000);
+                      }
+                  }.start();
+              }
+
+              void confirm() {
+                  run("touch " + FLAG);
+                  timer.cancel();
+                  keep.setVisibility(View.GONE);
+                  // Espera a que termine el temporizador antes de permitir otro cambio
+                  keep.postDelayed(() -> {
+                      apply.setEnabled(true);
+                      reset.setEnabled(true);
+                  }, 15000);
+                  refresh();
+              }
+          }
+          EOF
+      - name: Compilar
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blixx-DPI
+          path: app/build/outputs/apk/debug/app-debug.apk
