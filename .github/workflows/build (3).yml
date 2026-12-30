@@ -1,0 +1,377 @@
+name: Crear APK
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Escribir la app
+        run: |
+          mkdir -p app/src/main/java/com/midpi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.midpi'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.midpi'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          dependencies {
+              implementation 'dev.rikka.shizuku:api:13.1.5'
+              implementation 'dev.rikka.shizuku:provider:13.1.5'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+            <queries>
+              <package android:name="com.dts.freefireth"/>
+              <package android:name="com.dts.freefiremax"/>
+            </queries>
+            <application android:label="Blixx-DPI" android:icon="@drawable/icon"
+                android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="density|fontScale|screenSize|smallestScreenSize|screenLayout|orientation">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <provider android:name="rikka.shizuku.ShizukuProvider"
+                  android:authorities="${applicationId}.shizuku"
+                  android:enabled="true" android:exported="true" android:multiprocess="false"
+                  android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+            </application>
+          </manifest>
+          EOF
+
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp" android:height="48dp"
+              android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#0A0C18" android:pathData="M24,0a24,24 0,1 0,0.1 0z"/>
+            <path android:fillColor="#00F0FF" android:pathData="M27,6L11,27h11l-3,15l18,-23H25z"/>
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/midpi/MainActivity.java <<'EOF'
+          package com.midpi;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.os.CountDownTimer;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.*;
+          import java.io.*;
+          import java.lang.reflect.Method;
+          import java.util.*;
+          import java.util.regex.*;
+          import rikka.shizuku.Shizuku;
+
+          public class MainActivity extends Activity {
+              static final String FLAG = "/data/local/tmp/midpi_ok";
+              final List<View> actions = new ArrayList<>();
+              LinearLayout box;
+              TextView big, info, chosen, preview;
+              LinearLayout list;
+              SeekBar bar;
+              Button keep;
+              CountDownTimer timer;
+              SharedPreferences prefs;
+              int physical = 0, current = 0, pick = 0;
+              boolean override = false;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  prefs = getSharedPreferences("blixx", MODE_PRIVATE);
+                  box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(18), dp(40), dp(18), dp(30));
+
+                  keep = button("", "#00C853", "#00E676", v -> confirm());
+                  keep.setVisibility(View.GONE);
+
+                  TextView title = text("⚡ BLIXX-DPI ⚡", 34, "#00F0FF");
+                  title.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+                  title.setShadowLayer(25, 0, 0, Color.parseColor("#00F0FF"));
+                  text("GAMER EDITION", 13, "#FF2D95").setLetterSpacing(0.4f);
+                  big = text("---", 64, "#FFFFFF");
+                  info = text("Inicia Shizuku y pulsa Conectar", 14, "#9AA4C0");
+
+                  action("🔗 CONECTAR / ACTUALIZAR", "#2A3050", "#3A4270",
+                          v -> { if (ready()) refresh(); });
+
+                  text("PERFILES GAMER", 16, "#FF2D95");
+                  action("🔥 FREE FIRE (sugerido)", "#FF3D00", "#FFB300", v -> preset(115));
+                  action("🎮 MODO GAMER", "#7B2FF7", "#F107A3", v -> preset(125));
+                  action("🔭 VISTA AMPLIA", "#0066FF", "#00C6FF", v -> preset(85));
+                  action("📱 NORMAL (original)", "#2A3050", "#3A4270", v -> restore());
+
+                  text("PERSONALIZADO", 16, "#FF2D95");
+                  chosen = text("Conecta primero", 22, "#00F0FF");
+                  preview = text("● Así se verá el texto", 16, "#FFFFFF");
+              preview.setBackgroundColor(Color.parseColor("#171B30"));
+              preview.setMinHeight(dp(90));
+              bar = new SeekBar(this);
+                  bar.setPadding(dp(20), dp(12), dp(20), dp(12));
+                  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      public void onProgressChanged(SeekBar s, int p, boolean user) {
+                          if (physical == 0) return;
+                          pick = physical * 7 / 10 + p;
+                          chosen.setText(pick + " DPI");
+                          showPreview();
+                      }
+                      public void onStartTrackingTouch(SeekBar s) {}
+                      public void onStopTrackingTouch(SeekBar s) {}
+                  });
+                  box.addView(bar);
+                  action("✅ APLICAR", "#00897B", "#00BFA5", v -> {
+                      if (pick > 0 && ready()) change(pick);
+                  });
+                  action("⭐ GUARDAR PERFIL", "#2A3050", "#3A4270", v -> save());
+              text("MIS PERFILES (mantén pulsado para borrar)", 14, "#FF2D95");
+              list = new LinearLayout(this);
+              list.setOrientation(LinearLayout.VERTICAL);
+              box.addView(list);
+              showProfiles();
+              action("▶ ABRIR FREE FIRE", "#FF6F00", "#FF1744", v -> {
+                      PackageManager pm = getPackageManager();
+                      Intent i = pm.getLaunchIntentForPackage("com.dts.freefireth");
+                      if (i == null) i = pm.getLaunchIntentForPackage("com.dts.freefiremax");
+                      if (i == null) toast("No encuentro Free Fire");
+                      else startActivity(i);
+                  });
+
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.setBackgroundColor(Color.parseColor("#0A0C18"));
+                  scroll.addView(box);
+                  setContentView(scroll);
+              }
+
+                  void showPreview() {
+                  if (current > 0) preview.setTextSize(
+                          android.util.TypedValue.COMPLEX_UNIT_PX,
+                          (float) dp(16) * pick / current);
+              }
+
+              void save() {
+                  if (pick == 0) { toast("Conecta primero"); return; }
+                  final int dpi = pick;
+                  final EditText name = new EditText(this);
+                  name.setHint("Ej: Free Fire");
+                  name.setSingleLine();
+                  new android.app.AlertDialog.Builder(this)
+                          .setTitle("Guardar " + dpi + " DPI")
+                          .setView(name)
+                          .setPositiveButton("Guardar", (d, w) -> {
+                              String n = name.getText().toString().trim();
+                              if (n.isEmpty()) n = "Perfil " + dpi;
+                              prefs.edit().putInt("p_" + n, dpi).apply();
+                              showProfiles();
+                          })
+                          .setNegativeButton("Cancelar", null)
+                          .show();
+              }
+
+              void showProfiles() {
+                  for (int i = 0; i < list.getChildCount(); i++)
+                      actions.remove(list.getChildAt(i));
+                  list.removeAllViews();
+                  for (String key : new TreeSet<>(prefs.getAll().keySet())) {
+                      if (!key.startsWith("p_")) continue;
+                      int dpi = prefs.getInt(key, 0);
+                      Button b = button("💎 " + key.substring(2) + "  •  " + dpi + " DPI",
+                              "#1E2A4A", "#4A2A6A", v -> { if (ready()) change(dpi); });
+                      box.removeView(b);
+                      list.addView(b);
+                      actions.add(b);
+                      b.setOnLongClickListener(v -> {
+                          prefs.edit().remove(key).apply();
+                          showProfiles();
+                          return true;
+                      });
+                  }
+              }
+
+              int dp(int v) {
+
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+
+              TextView text(String s, int size, String color) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(Color.parseColor(color));
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(0, dp(8), 0, dp(4));
+                  box.addView(t);
+                  return t;
+              }
+
+              Button button(String s, String from, String to, View.OnClickListener l) {
+                  Button b = new Button(this);
+                  b.setText(s);
+                  b.setTextColor(Color.WHITE);
+                  b.setTextSize(16);
+                  GradientDrawable g = new GradientDrawable(
+                          GradientDrawable.Orientation.LEFT_RIGHT,
+                          new int[]{Color.parseColor(from), Color.parseColor(to)});
+                  g.setCornerRadius(dp(16));
+                  b.setBackground(g);
+                  b.setOnClickListener(l);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(56));
+                  p.setMargins(0, dp(6), 0, dp(6));
+                  box.addView(b, p);
+                  return b;
+              }
+
+              void action(String s, String from, String to, View.OnClickListener l) {
+                  actions.add(button(s, from, to, l));
+              }
+
+              void toast(String s) {
+                  Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+              }
+
+              boolean ready() {
+                  if (!Shizuku.pingBinder()) {
+                      info.setText("Shizuku no está activo. Ábrelo e inícialo.");
+                      toast("Inicia Shizuku primero");
+                      return false;
+                  }
+                  if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                      Shizuku.requestPermission(1);
+                      toast("Acepta el permiso y pulsa otra vez");
+                      return false;
+                  }
+                  return true;
+              }
+
+              String run(String cmd) {
+                  try {
+                      Method m = Shizuku.class.getDeclaredMethod("newProcess",
+                              String[].class, String[].class, String.class);
+                      m.setAccessible(true);
+                      Process p = (Process) m.invoke(null,
+                              new String[]{"sh", "-c", cmd}, null, null);
+                      BufferedReader r = new BufferedReader(
+                              new InputStreamReader(p.getInputStream()));
+                      StringBuilder out = new StringBuilder();
+                      String line;
+                      while ((line = r.readLine()) != null) out.append(line).append('\n');
+                      p.waitFor();
+                      return out.toString();
+                  } catch (Exception e) {
+                      toast("Error: " + e);
+                      return "";
+                  }
+              }
+
+              void refresh() {
+                  String out = run("wm density");
+                  Matcher p = Pattern.compile("Physical density: (\\d+)").matcher(out);
+                  Matcher o = Pattern.compile("Override density: (\\d+)").matcher(out);
+                  if (!p.find()) { info.setText("No pude leer los DPI"); return; }
+                  physical = Integer.parseInt(p.group(1));
+                  override = o.find();
+                  current = override ? Integer.parseInt(o.group(1)) : physical;
+                  big.setText(String.valueOf(current));
+                  Matcher z = Pattern.compile("(\\d+)x(\\d+)").matcher(run("wm size"));
+                  String size = "";
+                  while (z.find()) size = z.group(1) + " × " + z.group(2) + " px\n";
+                  info.setText(size + "DPI actuales  •  Originales: " + physical);
+                  int min = physical * 7 / 10;
+                  bar.setMax(physical * 14 / 10 - min);
+                  bar.setProgress(current - min);
+                  pick = current;
+                  chosen.setText(pick + " DPI");
+                  showPreview();
+              }
+
+              void preset(int percent) {
+                  if (!ready()) return;
+                  refresh();
+                  if (physical > 0) change(physical * percent / 100);
+              }
+
+              void restore() {
+                  if (ready()) { run("wm density reset"); refresh(); }
+              }
+
+              void enable(boolean on) {
+                  for (View v : actions) v.setEnabled(on);
+              }
+
+              void change(int dpi) {
+                  refresh();
+                  if (physical == 0) return;
+                  if (dpi < physical * 7 / 10 || dpi > physical * 14 / 10) {
+                      toast("Ese valor no es seguro para tu pantalla");
+                      return;
+                  }
+                  String back = override ? "wm density " + current : "wm density reset";
+                  run("rm -f " + FLAG + "; (sleep 15; [ -e " + FLAG + " ] || " + back
+                          + ") >/dev/null 2>&1 &");
+                  run("wm density " + dpi);
+                  enable(false);
+                  keep.setVisibility(View.VISIBLE);
+                  ((ScrollView) box.getParent()).smoothScrollTo(0, 0);
+                  timer = new CountDownTimer(14000, 1000) {
+                      public void onTick(long ms) {
+                          keep.setText("CONSERVAR " + dpi + " DPI (" + ms / 1000 + ")");
+                      }
+                      public void onFinish() {
+                          keep.setVisibility(View.GONE);
+                          keep.postDelayed(() -> { enable(true); refresh(); }, 3000);
+                      }
+                  }.start();
+              }
+
+              void confirm() {
+                  run("touch " + FLAG);
+                  timer.cancel();
+                  keep.setVisibility(View.GONE);
+                  refresh();
+                  keep.postDelayed(() -> enable(true), 15000);
+              }
+          }
+          EOF
+      - name: Compilar
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blixx-DPI
+          path: app/build/outputs/apk/debug/app-debug.apk
