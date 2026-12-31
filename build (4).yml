@@ -1,0 +1,650 @@
+name: Crear APK
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Escribir la app
+        run: |
+          mkdir -p app/src/main/java/com/midpi
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'com.midpi'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.midpi'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          dependencies {
+              implementation 'dev.rikka.shizuku:api:13.1.5'
+              implementation 'dev.rikka.shizuku:provider:13.1.5'
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+            <queries>
+              <package android:name="com.dts.freefireth"/>
+              <package android:name="com.dts.freefiremax"/>
+            </queries>
+            <application android:label="Blixx-DPI" android:icon="@drawable/icon"
+                android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true"
+                  android:configChanges="density|fontScale|screenSize|smallestScreenSize|screenLayout|orientation">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+              <provider android:name="rikka.shizuku.ShizukuProvider"
+                  android:authorities="${applicationId}.shizuku"
+                  android:enabled="true" android:exported="true" android:multiprocess="false"
+                  android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+            </application>
+          </manifest>
+          EOF
+
+          mkdir -p app/src/main/res/drawable
+          base64 -d > app/src/main/res/drawable/icon.jpg <<'EOF'
+          /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUS
+          FBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQk
+          JCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCADAAMADASIA
+          AhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQA
+          AAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3
+          ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm
+          p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEA
+          AwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSEx
+          BhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElK
+          U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3
+          uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5nooo
+          oAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAoqJV3nA6dzUyp2U
+          cUAJRUyoFHApelOwEFFTHrjvTCopAMoodscDrUTHBxQBLRVYn0p0MMtzMkMMbSSyMEREGWZicAAd
+          yTQBPUgt5yCRBMQOpEbcfpXsd5/YP7OtlbW39n2Wu/Ee4hWeaS5AkttEVhlVVejS47/jwMA4ngX4
+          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
+          ABRRRQB//9k=
+          EOF
+
+          cat > app/src/main/java/com/midpi/MainActivity.java <<'EOF'
+          package com.midpi;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.SharedPreferences;
+          import android.content.pm.PackageManager;
+          import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.Bundle;
+          import android.os.CountDownTimer;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.*;
+          import java.io.*;
+          import java.lang.reflect.Method;
+          import java.util.*;
+          import java.util.regex.*;
+          import rikka.shizuku.Shizuku;
+
+          public class MainActivity extends Activity {
+              static final String FLAG = "/data/local/tmp/midpi_ok";
+              final List<View> actions = new ArrayList<>();
+              LinearLayout box;
+              TextView big, info, chosen, preview;
+              LinearLayout list, root;
+              TextView diag;
+              int physW, physH, width, low;
+              boolean sizeOver;
+              SeekBar bar;
+              Button keep;
+              CountDownTimer timer;
+              SharedPreferences prefs;
+              int physical = 0, current = 0, pick = 0;
+              boolean override = false;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  prefs = getSharedPreferences("blixx", MODE_PRIVATE);
+                  box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(14), dp(40), dp(14), dp(30));
+                  root = box;
+
+                  keep = button("", "#00C853", "#00E676", v -> confirm());
+                  keep.setVisibility(View.GONE);
+                  diag = text("", 14, "#B00020");
+
+                  card();
+              TextView title = text("⚡ BLIXX-DPI ⚡", 34, "#6A1BD9");
+                  title.setTypeface(null, android.graphics.Typeface.BOLD_ITALIC);
+                      text("GAMER EDITION", 13, "#D81B78").setLetterSpacing(0.4f);
+                  big = text("---", 64, "#14141F");
+                  info = text("Inicia Shizuku y pulsa Conectar", 14, "#555B70");
+
+                  action("🔗 CONECTAR / ACTUALIZAR", "#2A3050", "#3A4270",
+                          v -> { if (ready()) refresh(); });
+
+                  card();
+              text("PERSONALIZADO", 16, "#D81B78");
+                  chosen = text("Conecta primero", 22, "#6A1BD9");
+                  preview = text("● Así se verá el texto", 16, "#14141F");
+              preview.setBackgroundColor(Color.parseColor("#EEEAFB"));
+              preview.setMinHeight(dp(90));
+              bar = new SeekBar(this);
+                  bar.setPadding(dp(20), dp(12), dp(20), dp(12));
+                  bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      public void onProgressChanged(SeekBar s, int p, boolean user) {
+                          if (physical == 0) return;
+                          pick = low + p;
+                          chosen.setText(pick + " DPI");
+                          showPreview();
+                      }
+                      public void onStartTrackingTouch(SeekBar s) {}
+                      public void onStopTrackingTouch(SeekBar s) {}
+                  });
+                  box.addView(bar);
+                  action("✅ APLICAR", "#00897B", "#00BFA5", v -> {
+                      if (pick > 0 && ready()) change(pick);
+                  });
+                  action("🖥 RESOLUCIÓN + DPI", "#B26A00", "#E8A200", v -> advanced());
+              action("⭐ GUARDAR PERFIL", "#2A3050", "#3A4270", v -> save());
+              card();
+              text("PERFILES GAMER", 16, "#D81B78");
+                  action("🔥 FREE FIRE (sugerido)", "#FF3D00", "#FFB300", v -> preset(115));
+                  action("🎮 MODO GAMER", "#7B2FF7", "#F107A3", v -> preset(125));
+                  action("🔭 VISTA AMPLIA", "#0066FF", "#00C6FF", v -> preset(85));
+                  action("📱 NORMAL (original)", "#2A3050", "#3A4270", v -> restore());
+
+                  card();
+              text("MIS PERFILES (mantén pulsado para borrar)", 14, "#D81B78");
+              list = new LinearLayout(this);
+              list.setOrientation(LinearLayout.VERTICAL);
+              box.addView(list);
+              showProfiles();
+              action("▶ ABRIR FREE FIRE", "#FF6F00", "#FF1744", v -> {
+                      PackageManager pm = getPackageManager();
+                      Intent i = pm.getLaunchIntentForPackage("com.dts.freefireth");
+                      if (i == null) i = pm.getLaunchIntentForPackage("com.dts.freefiremax");
+                      if (i == null) toast("No encuentro Free Fire");
+                      else startActivity(i);
+                  });
+
+                  card();
+              text("SÍGUEME", 16, "#D81B78");
+              button("🎵 MI TIKTOK  @bilxx44", "#111111", "#E0245E",
+                      v -> link("https://www.tiktok.com/@bilxx44"));
+              button("▶ MI YOUTUBE  @blixx81", "#B00000", "#FF3D3D",
+                      v -> link("https://youtube.com/@blixx81"));
+              ScrollView scroll = new ScrollView(this);
+                  scroll.setBackgroundColor(Color.parseColor("#F4F1FC"));
+                  scroll.addView(root);
+                  setContentView(scroll);
+              }
+
+                  void showPreview() {
+                  if (current > 0) preview.setTextSize(
+                          android.util.TypedValue.COMPLEX_UNIT_PX,
+                          (float) dp(16) * pick / current);
+              }
+
+              void save() {
+                  if (pick == 0) { toast("Conecta primero"); return; }
+                  final int dpi = pick;
+                  final EditText name = new EditText(this);
+                  name.setHint("Ej: Free Fire");
+                  name.setSingleLine();
+                  new android.app.AlertDialog.Builder(this)
+                          .setTitle("Guardar " + dpi + " DPI")
+                          .setView(name)
+                          .setPositiveButton("Guardar", (d, w) -> {
+                              String n = name.getText().toString().trim();
+                              if (n.isEmpty()) n = "Perfil " + dpi;
+                              prefs.edit().putInt("p_" + n, dpi).putInt("w_" + n, width).apply();
+                              showProfiles();
+                          })
+                          .setNegativeButton("Cancelar", null)
+                          .show();
+              }
+
+              void showProfiles() {
+                  for (int i = 0; i < list.getChildCount(); i++)
+                      actions.remove(list.getChildAt(i));
+                  list.removeAllViews();
+                  for (String key : new TreeSet<>(prefs.getAll().keySet())) {
+                      if (!key.startsWith("p_")) continue;
+                      int dpi = prefs.getInt(key, 0);
+                      Button b = button("💎 " + key.substring(2) + "  •  " + dpi + " DPI",
+                              "#1E2A4A", "#4A2A6A", v -> {
+                              if (!ready()) return;
+                              refresh();
+                              change(dpi, prefs.getInt("w_" + key.substring(2), width));
+                          });
+                      box.removeView(b);
+                      list.addView(b);
+                      actions.add(b);
+                      b.setOnLongClickListener(v -> {
+                          prefs.edit().remove(key).remove("w_" + key.substring(2)).apply();
+                          showProfiles();
+                          return true;
+                      });
+                  }
+              }
+
+              void card() {
+                  box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(16), dp(10), dp(16), dp(14));
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(Color.WHITE);
+                  g.setCornerRadius(dp(24));
+                  box.setBackground(g);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                  p.setMargins(0, dp(8), 0, dp(8));
+                  root.addView(box, p);
+              }
+
+              void link(String url) {
+                  try {
+                      startActivity(new Intent(Intent.ACTION_VIEW,
+                              android.net.Uri.parse(url)));
+                  } catch (Exception e) {
+                      toast("No se pudo abrir el enlace");
+                  }
+              }
+
+              int dp(int v) {
+
+                  return (int) (v * getResources().getDisplayMetrics().density);
+              }
+
+              TextView text(String s, int size, String color) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(Color.parseColor(color));
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(0, dp(8), 0, dp(4));
+                  box.addView(t);
+                  return t;
+              }
+
+              Button button(String s, String from, String to, View.OnClickListener l) {
+                  Button b = new Button(this);
+                  b.setText(s);
+                  b.setTextColor(Color.WHITE);
+                  b.setTextSize(16);
+                  GradientDrawable g = new GradientDrawable(
+                          GradientDrawable.Orientation.LEFT_RIGHT,
+                          new int[]{Color.parseColor(from), Color.parseColor(to)});
+                  g.setCornerRadius(dp(16));
+                  b.setBackground(g);
+                  b.setOnClickListener(l);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(56));
+                  p.setMargins(0, dp(6), 0, dp(6));
+                  box.addView(b, p);
+                  return b;
+              }
+
+              void action(String s, String from, String to, View.OnClickListener l) {
+                  actions.add(button(s, from, to, l));
+              }
+
+              void toast(String s) {
+                  Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+              }
+
+              boolean ready() {
+                  if (!Shizuku.pingBinder()) {
+                      info.setText("Shizuku no está activo. Ábrelo e inícialo.");
+                      toast("Inicia Shizuku primero");
+                      return false;
+                  }
+                  if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+                      Shizuku.requestPermission(1);
+                      toast("Acepta el permiso y pulsa otra vez");
+                      return false;
+                  }
+                  return true;
+              }
+
+              String run(String cmd) {
+                  try {
+                      Method m = Shizuku.class.getDeclaredMethod("newProcess",
+                              String[].class, String[].class, String.class);
+                      m.setAccessible(true);
+                      Process p = (Process) m.invoke(null,
+                              new String[]{"sh", "-c", cmd}, null, null);
+                      BufferedReader r = new BufferedReader(
+                              new InputStreamReader(p.getInputStream()));
+                      StringBuilder out = new StringBuilder();
+                      String line;
+                      while ((line = r.readLine()) != null) out.append(line).append('\n');
+                      p.waitFor();
+                      return out.toString();
+                  } catch (Exception e) {
+                      toast("Error: " + e);
+                      return "";
+                  }
+              }
+
+
+              void refresh() {
+                  String d = run("wm density"), z = run("wm size");
+                  Matcher p = Pattern.compile("Physical density: (\\d+)").matcher(d);
+                  Matcher o = Pattern.compile("Override density: (\\d+)").matcher(d);
+                  Matcher ps = Pattern.compile("Physical size: (\\d+)x(\\d+)").matcher(z);
+                  Matcher os = Pattern.compile("Override size: (\\d+)x(\\d+)").matcher(z);
+                  if (!p.find() || !ps.find()) { info.setText("No pude leer la pantalla"); return; }
+                  physical = Integer.parseInt(p.group(1));
+                  override = o.find();
+                  current = override ? Integer.parseInt(o.group(1)) : physical;
+                  physW = Integer.parseInt(ps.group(1));
+                  physH = Integer.parseInt(ps.group(2));
+                  sizeOver = os.find();
+                  width = sizeOver ? Integer.parseInt(os.group(1)) : physW;
+                  big.setText(String.valueOf(current));
+                  info.setText(width + " × " + height(width) + " px  •  Original: "
+                          + physW + " × " + physH + " a " + physical + " DPI");
+                  low = width * 160 / 560;
+                  bar.setMax(width * 160 / 280 - low);
+                  bar.setProgress(current - low);
+                  pick = current;
+                  chosen.setText(pick + " DPI");
+                  showPreview();
+              }
+
+              int height(int w) {
+                  return w * physH / physW;
+              }
+
+              void preset(int percent) {
+                  if (!ready()) return;
+                  refresh();
+                  if (physical > 0) change(physical * percent / 100 * width / physW, width);
+              }
+
+              void restore() {
+                  if (ready()) { run("wm size reset; wm density reset"); refresh(); }
+              }
+
+              void advanced() {
+                  if (!ready()) return;
+                  refresh();
+                  if (physical == 0) return;
+                  LinearLayout l = new LinearLayout(this);
+                  l.setOrientation(LinearLayout.VERTICAL);
+                  EditText w = new EditText(this), d = new EditText(this);
+                  w.setInputType(2);
+                  d.setInputType(2);
+                  w.setHint("Ancho (ej: 1800)");
+                  d.setHint("DPI (ej: 750)");
+                  l.addView(w);
+                  l.addView(d);
+                  new android.app.AlertDialog.Builder(this)
+                          .setTitle("Resolución + DPI")
+                          .setView(l)
+                          .setPositiveButton("Aplicar", (x, y) -> {
+                              try {
+                                  change(Integer.parseInt(d.getText().toString()),
+                                          Integer.parseInt(w.getText().toString()));
+                              } catch (NumberFormatException e) {
+                                  toast("Escribe los dos números");
+                              }
+                          })
+                          .setNegativeButton("Cancelar", null)
+                          .show();
+              }
+
+              void enable(boolean on) {
+                  for (View v : actions) v.setEnabled(on);
+              }
+
+
+              void change(int dpi) {
+                  refresh();
+                  change(dpi, width);
+              }
+
+              void change(int dpi, int w) {
+                  refresh();
+                  if (physical == 0) return;
+                  int dpWidth = dpi > 0 ? w * 160 / dpi : 0;
+                  if (w < physW * 7 / 10 || w > physW * 17 / 10
+                          || dpWidth < 280 || dpWidth > 560) {
+                      toast("Esa combinación no es segura para tu pantalla");
+                      return;
+                  }
+                  String back = (sizeOver ? "wm size " + width + "x" + height(width)
+                          : "wm size reset") + "; "
+                          + (override ? "wm density " + current : "wm density reset");
+                  run("rm -f " + FLAG + "; (sleep 15; [ -e " + FLAG + " ] || { " + back
+                          + "; }) >/dev/null 2>&1 &");
+                  String size = w == physW ? "wm size reset" : "wm size " + w + "x" + height(w);
+                  String error = run("{ " + size + "; wm density " + dpi + "; } 2>&1").trim();
+                  diag.setText(error);
+                  enable(false);
+                  keep.setVisibility(View.VISIBLE);
+                  ((ScrollView) root.getParent()).smoothScrollTo(0, 0);
+                  timer = new CountDownTimer(14000, 1000) {
+                      public void onTick(long ms) {
+                          keep.setText("CONSERVAR " + dpi + " DPI (" + ms / 1000 + ")");
+                      }
+                      public void onFinish() {
+                          keep.setVisibility(View.GONE);
+                          keep.postDelayed(() -> { enable(true); refresh(); }, 3000);
+                      }
+                  }.start();
+              }
+
+              void confirm() {
+                  run("touch " + FLAG);
+                  timer.cancel();
+                  keep.setVisibility(View.GONE);
+                  refresh();
+                  keep.postDelayed(() -> enable(true), 15000);
+              }
+          }
+          EOF
+      - name: Compilar
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Blixx-DPI
+          path: app/build/outputs/apk/debug/app-debug.apk
